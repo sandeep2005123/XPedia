@@ -32,14 +32,14 @@ if (
     isset($data['game_id'], $data['game_slug'], $data['game_name'], $data['game_image'])
 ) {
     $username  = $_SESSION['username'];
-    $game_id   = $data['game_id'];
+    $game_id   = trim($data['game_id']);
     $game_slug = $data['game_slug'];
     $game_name = $data['game_name'];
     $game_image = $data['game_image'];
 
     // Check if already in wishlist
     $stmt = $conn->prepare("SELECT id FROM wishlist WHERE username=? AND game_id=?");
-    $stmt->bind_param("ss", $username, $game_id);
+    $stmt->bind_param("si", $username, $game_id);
     $stmt->execute();
     $result = $stmt->get_result();
 

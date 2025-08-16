@@ -47,7 +47,7 @@ if ($admin_data = $stmt_admin->fetch()) {
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: 'Segoe UI', sans-serif; background-color: #121212; color: #ffffff; }
-        .container { max-width: 1100px; margin: 0 auto; padding: 100px 40px 40px 40px; }
+        .dashboard-container { max-width: 1100px; margin: 0 auto; padding: 100px 40px 40px 40px; }
         
         /* Standard Header */
         .main-header { display: flex; align-items: center; padding: 10px 40px; background-color: rgba(30, 30, 30, 0.85); border-bottom: 1px solid #333; backdrop-filter: blur(10px); position: fixed; width: 100%; top: 0; z-index: 1000; }
@@ -60,7 +60,7 @@ if ($admin_data = $stmt_admin->fetch()) {
         .main-nav a:hover, .main-nav a.active { color: #ffffff; border-bottom-color: #0078d4; }
         .action-btn { padding: 9px 20px; background-color: #0078d4; color: #fff; text-decoration: none; border-radius: 20px; font-weight: 600; border: none; cursor: pointer; }
 
-        .page-title { font-size: 2.5rem; text-align: center; margin-bottom: 30px; }
+        .page-title { font-size: 2.5rem; text-align: center; margin-bottom: 60px; }
         
         /* Dashboard Game Card */
         .game-card {

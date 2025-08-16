@@ -71,7 +71,13 @@ if ($admin_data = $stmt_admin->fetch()) {
             background-color: #2b2b2b;
         }
         .game-card-content { padding: 15px; }
-        .game-card-title { font-size: 1.1rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .game-card-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
         
         .remove-btn {
             position: absolute;
@@ -119,20 +125,20 @@ if ($admin_data = $stmt_admin->fetch()) {
 
         <?php if (count($wishlistItems) > 0): ?>
             <div class="games-grid">
-                <?php foreach ($wishlistItems as $item): ?>
-                    <div class="game-card">
-                        <a href="remove_from_wishlist.php?id=<?= $item['id'] ?>" class="remove-btn" title="Remove from Wishlist" onclick="return confirm('Are you sure you want to remove this game from your wishlist?');">
-                            <i class="fas fa-times"></i>
-                        </a>
-                        <a href="details.php?id=<?= urlencode($item['game_id']) ?>">
-                            <img src="<?= htmlspecialchars($item['game_image']) ?>" class="game-card-img" alt="<?= htmlspecialchars($item['game_name']) ?>">
-                            <div class="game-card-content">
-                                
-                            </div>
-                        </a>
-                    </div>
-                <?php endforeach; ?>
-            </div>
+    <?php foreach ($wishlistItems as $item): ?>
+        <div class="game-card">
+            <a href="remove_from_wishlist.php?id=<?= $item['id'] ?>" class="remove-btn" title="Remove from Wishlist" onclick="return confirm('Are you sure you want to remove this game from your wishlist?');">
+                <i class="fas fa-times"></i>
+            </a>
+            <a href="details.php?id=<?= urlencode($item['game_id']) ?>">
+                <img src="<?= htmlspecialchars($item['game_image']) ?>" class="game-card-img" alt="<?= htmlspecialchars($item['game_name']) ?>">
+                <div class="game-card-content">
+                    <h3 class="game-card-title"><?= htmlspecialchars($item['game_name']) ?></h3>
+                </div>
+            </a>
+        </div>
+    <?php endforeach; ?>
+</div>
         <?php else: ?>
             <p class="no-games">You haven't added any games to your wishlist yet. <a href="explore.php">Explore games</a> to get started!</p>
         <?php endif; ?>

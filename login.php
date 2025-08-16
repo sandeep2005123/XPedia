@@ -29,6 +29,12 @@ $formError = '';
 $formSuccess = '';
 $loginError = '';
 
+// --- Load OTP form from session if set ---
+if (isset($_SESSION['show_otp_form']) && $_SESSION['show_otp_form']) {
+    $showOtpForm = true;
+    unset($_SESSION['show_otp_form']);
+}
+
 // --- Auto-Login from Cookie ---
 if (!isset($_SESSION['username']) && isset($_COOKIE['remember_user'])) {
     $remembered_username = $_COOKIE['remember_user'];
@@ -53,13 +59,11 @@ if (isset($_POST['btn-insert'])) {
     $ps = $_POST['password'];
     $remember_me = isset($_POST['remember_me']);
 
-    // --- FIX: Reverted to plaintext password check to match your current database setup ---
-    // WARNING: This is not secure. You should update your signup process to use password_hash().
     $stmt = $conn->prepare("SELECT username FROM login WHERE username = ? AND password = ?");
     $stmt->bind_param("ss", $ud, $ps);
     $stmt->execute();
     $result = $stmt->get_result();
-    
+
     if ($result->num_rows == 1) {
         $_SESSION['username'] = $ud;
         if ($remember_me) {
@@ -72,7 +76,6 @@ if (isset($_POST['btn-insert'])) {
     }
     $stmt->close();
 }
-
 
 // --- Forgot Password: Step 1 - Request Email ---
 if (isset($_POST['forgot_password'])) {
@@ -87,14 +90,15 @@ if (isset($_POST['forgot_password'])) {
         $otp = rand(100000, 999999);
         $_SESSION['reset_otp'] = $otp;
         $_SESSION['reset_email'] = $forgotEmail;
+        $_SESSION['show_otp_form'] = true; // <-- Set OTP form flag
 
         $mail = new PHPMailer(true);
         try {
             $mail->isSMTP();
             $mail->Host = 'smtp.gmail.com';
             $mail->SMTPAuth = true;
-            $mail->Username = 'sandeephy2005@gmail.com'; // Your email
-            $mail->Password = 'ghlu uyuo whns rvdr'; // Your App Password
+            $mail->Username = 'sandeephy2005@gmail.com';
+            $mail->Password = 'ghlu uyuo whns rvdr'; // App password
             $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
             $mail->Port = 587;
 
@@ -104,7 +108,11 @@ if (isset($_POST['forgot_password'])) {
             $mail->Subject = 'XPedia Password Reset OTP';
             $mail->Body = "Your OTP for password reset is: <h2>$otp</h2>";
             $mail->send();
-            $showOtpForm = true;
+
+            // Redirect to reload page and show OTP form
+            header("Location: login.php");
+            exit;
+
         } catch (Exception $e) {
             $formError = "Failed to send OTP. Please try again.";
             $showForgotForm = true;
@@ -136,11 +144,9 @@ if (isset($_POST['reset_password'])) {
         $showResetForm = true;
     } else {
         $email = $_SESSION['reset_email'];
-        // You should hash this password before storing it
-        $hashedPassword = password_hash($newPass, PASSWORD_DEFAULT);
         $stmt = $conn->prepare("UPDATE login SET password = ? WHERE email = ?");
-        // For now, using plaintext to match your DB. CHANGE THIS.
-        $stmt->bind_param("ss", $newPass, $email); 
+        $stmt->bind_param("ss", $newPass, $email);
+
         if ($stmt->execute()) {
             $formSuccess = "Password reset successful! You can now log in.";
             unset($_SESSION['reset_otp'], $_SESSION['reset_email']);
@@ -152,9 +158,11 @@ if (isset($_POST['reset_password'])) {
     }
 }
 
+// --- Show forgot password form manually via URL ---
 if (isset($_GET['action']) && $_GET['action'] == 'forgot') {
     $showForgotForm = true;
 }
+
 ?>
 <!DOCTYPE html>
 <html lang="en">

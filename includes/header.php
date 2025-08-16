@@ -93,6 +93,31 @@ if ($conn && isset($_SESSION['username'])) {
         .dropdown:hover .dropdown-content { display: block; opacity: 1; transform: translateY(0); }
         .admin-link { color: #f72585 !important; }
         .admin-link:hover { color: #fff !important; }
+        /* --- Dropdown Achievement Icon Style --- */
+
+/* Style for the trophy icon specifically within the dropdown */
+.dropdown-content a .fa-trophy {
+  /* Apply the metallic gold gradient */
+  background: linear-gradient(145deg, #ffd700, #c89c00);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+
+  /* Add a subtle outline to make the icon sharp */
+  -webkit-text-stroke: 0.5px #a27900;
+
+  /* Ensure smooth color transition on hover */
+  transition: color 0.2s ease;
+}
+
+/* On hover, the icon should adopt the standard link hover color */
+.dropdown-content a:hover .fa-trophy {
+  background: none; /* Remove the gradient on hover */
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  color: inherit; /* Inherit the hover color from the parent <a> tag */
+  -webkit-text-stroke: 0; /* Remove the outline on hover */
+}
     </style>
 </head>
 <body>
@@ -117,6 +142,7 @@ if ($conn && isset($_SESSION['username'])) {
                     <div class="dropdown-content">
                         <a href="profile.php"><i class="fas fa-user"></i> Profile</a>
                         <a href="dashboard.php"><i class="fas fa-gamepad"></i> My Games</a>
+                        <a href="achievements.php"><i class="fas fa-trophy"></i> Achievements</a>
                         <a href="wishlist.php"><i class="fas fa-heart"></i> Wishlist</a>
                         <?php if ($is_admin_current_user): ?>
                             <a href="admin.php" class="admin-link"><i class="fas fa-shield-alt"></i> Admin Panel</a>
@@ -125,7 +151,8 @@ if ($conn && isset($_SESSION['username'])) {
                     </div>
                 </div>
             <?php else: ?>
-                <a href="login.php" class="action-btn">Sign In</a>
+                <a href="signup.php" class="action-btn">Sign Up</a>
+                <a href="login.php" class="action-btn">Login</a>
             <?php endif; ?>
         </div>
     </header>

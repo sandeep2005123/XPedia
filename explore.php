@@ -5,48 +5,66 @@ $username = "root";
 $password = "";
 $database = "game";
 
-// Create connection
 $conn = mysqli_connect($servername, $username, $password, $database);
 if (!$conn) {
     die("Connection failed: " . mysqli_connect_error());
 }
 
-$apiKey = "38dc999767674b949038e1d1c60da6f6"; // Your API key
-$genreSlug = $_GET['genre'] ?? '';
-$page = $_GET['page'] ?? 1;
+$genreSlug = $_GET['genres'] ?? '';
+$tagSlug = $_GET['tags'] ?? '';
+$page = 1;
 
-// Build the direct API URL
-$queryParams = ['page' => $page];
-if (!empty($genreSlug)) {
-    $queryParams['genres'] = $genreSlug;
+// --- Helper function for cURL requests ---
+function fetchApiData($path, $params = []) {
+    $url = "http://localhost:8080/mini-project/rawg_proxy.php?proxy_path={$path}&" . http_build_query($params);
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_USERAGENT, 'XPedia-Website/1.0');
+    $response = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($httpCode === 200) {
+        $data = json_decode($response, true);
+        return $data['results'] ?? [];
+    }
+    return []; // Return empty array on failure
 }
-$url = "https://api.rawg.io/api/games?key={$apiKey}&" . http_build_query($queryParams);
 
-// Use cURL to fetch the data
-$ch = curl_init($url);
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_USERAGENT, 'XPedia-Website/1.0');
-$response = curl_exec($ch);
-$httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-curl_close($ch);
+// --- Fetch Games for the main grid ---
+$queryParams = ['page' => $page, 'page_size' => 20];
+if (!empty($genreSlug)) $queryParams['genres'] = $genreSlug;
+if (!empty($tagSlug)) $queryParams['tags'] = $tagSlug;
+
+$gamesUrl = "http://localhost:8080/mini-project/rawg_proxy.php?proxy_path=games&" . http_build_query($queryParams);
+$ch_games = curl_init($gamesUrl);
+curl_setopt($ch_games, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch_games, CURLOPT_USERAGENT, 'XPedia-Website/1.0');
+$response_games = curl_exec($ch_games);
+$httpCode = curl_getinfo($ch_games, CURLINFO_HTTP_CODE);
+curl_close($ch_games);
 
 $games = [];
 $apiError = '';
-$hasNextPage = false; // FIX: Initialize the variable here
+$hasNextPage = false;
 
 if ($httpCode !== 200) {
     $apiError = "Could not fetch game data from the RAWG API. Status code: {$httpCode}";
 } else {
-    $data = json_decode($response, true);
+    $data = json_decode($response_games, true);
     if ($data === null) {
         $apiError = "Received an invalid response from the game service.";
     } else {
         $games = $data['results'] ?? [];
-        $hasNextPage = !empty($data['next']); // Set to true only if the API response indicates a next page
+        $hasNextPage = !empty($data['next']);
     }
 }
 
-// This is needed for the header's admin link
+// --- Fetch Genres and Tags for filter dropdowns ---
+$genres = fetchApiData('genres');
+$tags = fetchApiData('tags');
+
+// --- User & Admin Status ---
 $is_admin_current_user = false;
 if (isset($_SESSION['username'])) {
     $stmt = $conn->prepare("SELECT is_admin FROM login WHERE username = ?");
@@ -58,23 +76,30 @@ if (isset($_SESSION['username'])) {
     $stmt->close();
 }
 $conn->close();
+
+// --- Dynamic Page Title ---
+$pageTitle = 'Explore All Games';
+if (!empty($genreSlug)) {
+    $pageTitle = 'Genre: ' . ucwords(str_replace('-', ' ', $genreSlug));
+} elseif (!empty($tagSlug)) {
+    $pageTitle = 'Tag: ' . ucwords(str_replace('-', ' ', $tagSlug));
+}
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Explore Games - XPedia</title>
-    
     <link href="https://fonts.googleapis.com/css2?family=Segoe+UI:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: 'Segoe UI', sans-serif; background-color: #121212; color: #ffffff; }
         .container { max-width: 1400px; margin: 0 auto; padding: 100px 40px 40px 40px; }
         
-        /* Header styles */
+        /* Header styles from your previous code */
         .main-header { display: flex; align-items: center; padding: 10px 40px; background-color: rgba(30, 30, 30, 0.85); border-bottom: 1px solid #333; backdrop-filter: blur(10px); position: fixed; width: 100%; top: 0; z-index: 1000; }
         .logo a { text-decoration: none; }
         .logo-text { font-size: 24px; font-weight: 700; color: #fff; }
@@ -84,39 +109,69 @@ $conn->close();
         .main-nav a { color: #ccc; text-decoration: none; font-size: 15px; font-weight: 600; padding-bottom: 5px; border-bottom: 2px solid transparent; transition: all 0.2s ease; }
         .main-nav a:hover, .main-nav a.active { color: #ffffff; border-bottom-color: #0078d4; }
         .header-actions { margin-left: auto; display: flex; align-items: center; gap: 15px; }
+        .search-form { display: flex; align-items: center; gap: 10px; }
         .search-box { padding: 9px 15px; border: 1px solid #3a3a4d; border-radius: 20px; background-color: #2b2b2b; color: #fff; width: 250px; }
-        .action-btn { padding: 9px 20px; background-color: #0078d4; color: #fff; text-decoration: none; border-radius: 20px; font-weight: 600; border: none; cursor: pointer; }
-        .search-form { display: flex; align-items: center; }
+        .search-button, .action-btn { padding: 9px 20px; background-color: #0078d4; color: #fff; text-decoration: none; border-radius: 20px; font-weight: 600; border: none; cursor: pointer; transition: background-color 0.2s; }
+        .search-button:hover, .action-btn:hover { background-color: #005a9e; }
         .dropdown { position: relative; }
-        .dropdown-toggle { background: #2a2a3f; color: #72efdd; padding: 9px 20px; border-radius: 20px; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-        .dropdown-content { display: none; position: absolute; background-color: #1a1e2b; min-width: 200px; box-shadow: 0 8px 25px rgba(0,0,0,0.6); border-radius: 8px; z-index: 100; top: 120%; right: 0; opacity: 0; transform: translateY(10px); transition: all 0.3s ease; padding: 0.5rem 0; border: 1px solid #3a3a4d; }
+        .dropdown-toggle { background: transparent; color: #fff; padding: 9px 20px; border-radius: 20px; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 8px; border: 1px solid #444; }
+        .dropdown-content { display: none; position: absolute; background-color: #1e1e1e; min-width: 200px; box-shadow: 0 8px 25px rgba(0,0,0,0.6); border-radius: 8px; z-index: 100; top: 120%; right: 0; opacity: 0; transform: translateY(10px); transition: all 0.3s ease; padding: 0.5rem 0; border: 1px solid #3a3a4d; }
         .dropdown-content a { color: #e0e0e0; padding: 12px 20px; text-decoration: none; display: block; }
-        .dropdown-content a:hover { background-color: #2a2a3f; color: #72efdd; }
+        .dropdown-content a:hover { background-color: #2a2a3f; color: #0078d4; }
         .dropdown:hover .dropdown-content { display: block; opacity: 1; transform: translateY(0); }
-        .admin-link { color: #f72585 !important; }
+        .admin-link { color: #d9534f !important; }
 
-        .page-title { font-size: 28px; font-weight: 600; margin-bottom: 30px; }
-        .games-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+        /* Page Content Styles */
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .page-title { font-size: 28px; font-weight: 600; }
         
-        .game-card {
+        /* --- New Filter Bar Styles --- */
+        .filter-bar {
             background-color: #1e1e1e;
+            padding: 15px;
             border-radius: 8px;
-            overflow: hidden;
-            text-decoration: none;
+            margin-bottom: 30px;
+            border: 1px solid #2b2b2b;
+        }
+        .filter-form {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1;
+        }
+        .filter-group label {
+            font-size: 0.8rem;
+            color: #aaa;
+            margin-bottom: 5px;
+        }
+        .filter-select {
+            padding: 10px;
+            background-color: #2c2c2c;
+            border: 1px solid #444;
+            border-radius: 4px;
             color: #fff;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            font-size: 0.9rem;
         }
-        .game-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+        .filter-btn {
+             padding: 10px 25px;
+             align-self: flex-end; /* Align with the bottom of the input */
         }
-        .game-card-img {
-            width: 100%;
-            height: 169px;
-            object-fit: cover;
-            background-color: #2b2b2b;
-        }
-        .game-card-content { padding: 15px; }
+
+        /* Game Grid Styles */
+        .games-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+        .game-card { background-color: #1e1e1e; border-radius: 8px; overflow: hidden; text-decoration: none; color: #fff; transition: transform 0.2s ease, box-shadow 0.2s ease; display: flex; flex-direction: column; }
+        .game-card:hover { transform: translateY(-5px); box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
+        .game-card-img { width: 100%; height: 169px; object-fit: cover; background-color: #2b2b2b; }
+        .game-card-content { padding: 15px; flex-grow: 1; }
         .game-card-title { font-size: 1.1rem; font-weight: 600; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .game-card-info { display: flex; align-items: center; gap: 15px; font-size: 0.9rem; color: #b0b0b0; }
         .game-card-info .rating { display: flex; align-items: center; gap: 5px; }
@@ -125,49 +180,48 @@ $conn->close();
     </style>
 </head>
 <body>
-    <header class="main-header">
-        <div class="logo">
-            <a href="index.php" class="logo-text">X<span>Pedia</span></a>
-        </div>
-        <nav class="main-nav">
-            <ul>
-                <li><a href="index.php">Home</a></li>
-                <li><a href="explore.php" class="active">Games</a></li>
-                <li><a href="platforms.php">Platforms</a></li>
-            </ul>
-        </nav>
-        <div class="header-actions">
-            <form action="search.php" method="GET" class="search-form">
-                <input type="text" class="search-box" name="query" placeholder="Search games..." required>
-            </form>
-            <?php if (isset($_SESSION['username'])): ?>
-                <div class="dropdown">
-                    <div class="dropdown-toggle"><i class="fa fa-user"></i>&nbsp;<?= htmlspecialchars($_SESSION['username']); ?></div>
-                    <div class="dropdown-content">
-                        <a href="profile.php">Profile</a>
-                        <a href="dashboard.php">My Games</a>
-                        <?php if ($is_admin_current_user): ?>
-                            <a href="admin.php" class="admin-link">Admin Panel</a>
-                        <?php endif; ?>
-                        <a href="logout.php">Logout</a>
-                    </div>
-                </div>
-            <?php else: ?>
-                <a href="login.php" class="action-btn">Sign In</a>
-            <?php endif; ?>
-        </div>
-    </header>
-
+  <?php require_once 'includes/explore_header.php'; ?>
     <div class="container">
-        <h1 class="page-title"><?= !empty($genreSlug) ? ucwords(str_replace('-', ' ', $genreSlug)) . ' Games' : 'Explore All Games' ?></h1>
+        <div class="page-header">
+            <h1 class="page-title"><?= $pageTitle ?></h1>
+        </div>
         
+        <div class="filter-bar">
+            <form action="explore.php" method="GET" class="filter-form">
+                <div class="filter-group">
+                    <label for="genres">Genre</label>
+                    <select name="genres" id="genres" class="filter-select">
+                        <option value="">All Genres</option>
+                        <?php foreach ($genres as $genre): ?>
+                            <option value="<?= $genre['slug'] ?>" <?= ($genreSlug === $genre['slug']) ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($genre['name']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="tags">Tag</label>
+                    <select name="tags" id="tags" class="filter-select">
+                        <option value="">All Tags</option>
+                        <?php foreach ($tags as $tag): ?>
+                             <option value="<?= $tag['slug'] ?>" <?= ($tagSlug === $tag['slug']) ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($tag['name']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <button type="submit" class="action-btn filter-btn">Apply</button>
+            </form>
+        </div>
+
+
         <?php if (!empty($apiError)): ?>
             <div class="error-message"><p><strong>Error:</strong> <?= htmlspecialchars($apiError) ?></p></div>
         <?php elseif (!empty($games)): ?>
             <div class="games-grid" id="games-grid">
                 <?php foreach ($games as $game): ?>
                     <a href="details.php?id=<?= $game['id'] ?>" class="game-card">
-                        <img src="<?= htmlspecialchars($game['background_image'] ?? '') ?>" class="game-card-img" alt="<?= htmlspecialchars($game['name']) ?>">
+                        <img src="<?= htmlspecialchars($game['background_image'] ?? 'path/to/default-image.jpg') ?>" class="game-card-img" alt="<?= htmlspecialchars($game['name']) ?>">
                         <div class="game-card-content">
                             <h5 class="game-card-title"><?= htmlspecialchars($game['name']) ?></h5>
                             <div class="game-card-info">
@@ -188,67 +242,67 @@ $conn->close();
             <?php endif; ?>
 
         <?php else: ?>
-            <p>No games found in this category.</p>
+            <p>No games found matching your criteria.</p>
         <?php endif; ?>
     </div>
 
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const loadMoreBtn = document.getElementById('loadMoreBtn');
-            if (!loadMoreBtn) return;
+    document.addEventListener('DOMContentLoaded', function() {
+        const loadMoreBtn = document.getElementById('loadMoreBtn');
+        if (!loadMoreBtn) return;
 
-            let currentPage = 1;
-            const genreSlug = "<?= $genreSlug ?>";
-            const apiKey = "<?= $apiKey ?>";
+        let currentPage = 1;
+        const genreSlug = "<?= $genreSlug ?>";
+        const tagSlug = "<?= $tagSlug ?>";
 
-            loadMoreBtn.addEventListener('click', function() {
-                currentPage++;
-                this.textContent = 'Loading...';
-                this.disabled = true;
+        loadMoreBtn.addEventListener('click', function() {
+            currentPage++;
+            this.textContent = 'Loading...';
+            this.disabled = true;
 
-                let url = `https://api.rawg.io/api/games?key=${apiKey}&page=${currentPage}`;
-                if (genreSlug) {
-                    url += `&genres=${genreSlug}`;
-                }
+            let url = `http://localhost:8080/mini-project/rawg_proxy.php?proxy_path=games&page=${currentPage}&page_size=20`;
+            if (genreSlug) url += `&genres=${genreSlug}`;
+            if (tagSlug) url += `&tags=${tagSlug}`;
 
-                fetch(url)
-                    .then(response => response.json())
-                    .then(data => {
-                        const grid = document.getElementById('games-grid');
-                        const games = data.results || [];
+            fetch(url)
+                .then(response => response.json())
+                .then(data => {
+                    const grid = document.getElementById('games-grid');
+                    const games = data.results || [];
 
-                        games.forEach(game => {
-                            const rating = (game.rating || 0).toFixed(1);
-                            const gameCard = `
-                                <a href="details.php?id=${game.id}" class="game-card">
-                                    <img src="${game.background_image || ''}" class="game-card-img" alt="${game.name}">
-                                    <div class="game-card-content">
-                                        <h5 class="game-card-title">${game.name}</h5>
-                                        <div class="game-card-info">
-                                            <div class="rating">
-                                                <span>${rating}</span>
-                                                <i class="fas fa-star" style="color: #fdd835; font-size: 12px;"></i>
-                                            </div>
+                    games.forEach(game => {
+                        const rating = (game.rating || 0).toFixed(1);
+                        const imageUrl = game.background_image || 'path/to/default-image.jpg';
+                        const gameCardHTML = `
+                            <a href="details.php?id=${game.id}" class="game-card">
+                                <img src="${imageUrl}" class="game-card-img" alt="${game.name}">
+                                <div class="game-card-content">
+                                    <h5 class="game-card-title">${game.name}</h5>
+                                    <div class="game-card-info">
+                                        <div class="rating">
+                                            <span>${rating}</span>
+                                            <i class="fas fa-star" style="color: #fdd835; font-size: 12px;"></i>
                                         </div>
                                     </div>
-                                </a>
-                            `;
-                            grid.insertAdjacentHTML('beforeend', gameCard);
-                        });
-
-                        loadMoreBtn.textContent = 'Load More';
-                        loadMoreBtn.disabled = false;
-
-                        if (!data.next) {
-                            loadMoreBtn.style.display = 'none';
-                        }
-                    })
-                    .catch(error => {
-                        console.error("Error loading more games:", error);
-                        loadMoreBtn.textContent = 'Failed to load';
+                                </div>
+                            </a>
+                        `;
+                        grid.insertAdjacentHTML('beforeend', gameCardHTML);
                     });
-            });
+
+                    this.textContent = 'Load More';
+                    this.disabled = false;
+
+                    if (!data.next) {
+                        this.style.display = 'none';
+                    }
+                })
+                .catch(error => {
+                    console.error("Error loading more games:", error);
+                    this.textContent = 'Failed to load';
+                });
         });
+    });
     </script>
 </body>
 </html>

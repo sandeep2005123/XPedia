@@ -41,6 +41,19 @@ $conn = new mysqli($db_servername, $db_username, $db_password, $db_database);
 if ($conn->connect_error) {
     error_log("Database connection failed: " . $conn->connect_error);
 }
+$isInWishlist = false;
+if (isset($_SESSION['username']) && $conn) {
+    $check_wishlist_stmt = $conn->prepare("SELECT id FROM wishlist WHERE username = ? AND game_id = ?");
+    if ($check_wishlist_stmt) {
+        $check_wishlist_stmt->bind_param("si", $_SESSION['username'], $gameId);
+        $check_wishlist_stmt->execute();
+        $check_wishlist_stmt->store_result();
+        if ($check_wishlist_stmt->num_rows > 0) {
+            $isInWishlist = true;
+        }
+        $check_wishlist_stmt->close();
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -82,10 +95,14 @@ if ($conn->connect_error) {
         .game-info h1 { font-size: 48px; font-weight: 700; margin-bottom: 10px; }
         .game-info .meta { font-size: 16px; color: #aaa; margin-bottom: 25px; }
         .action-buttons { display: flex; gap: 15px; margin-bottom: 25px; }
-        .buy-btn, .edition-btn { border: none; border-radius: 4px; padding: 15px 25px; font-size: 16px; font-weight: 600; cursor: pointer; }
+        .buy-btn, .edition-btn, .wishlist-btn{ border: none; border-radius: 4px; padding: 15px 25px; font-size: 16px; font-weight: 600; cursor: pointer; }
         .buy-btn { background-color: #107c10; color: #fff; }
         .edition-btn { background-color: #333; color: #fff; }
         .age-rating { display: inline-block; border: 1px solid #555; padding: 10px; }
+        .buy-btn, .edition-btn {
+            padding-left: 25px;
+            padding-right: 25px;
+        }
         .game-content {
             display: grid;
             grid-template-columns: 2fr 1fr; /* Adjusted from 2.5fr */
@@ -143,6 +160,31 @@ if ($conn->connect_error) {
             font-size: 16px;
             font-weight: 600;
         }
+        .wishlist-btn {
+    background-color: #333;
+    color: #fff;
+    height: 50px;
+    width: 50px; /* Make it a square icon button */
+    padding: 0;
+    font-size: 20px;
+    transition: background-color 0.2s;
+}
+.wishlist-btn:hover {
+    background-color: #444;
+}
+/* Style for when the item is in the wishlist */
+.wishlist-btn.added {
+    background-color: #e53935; /* Red to indicate it's active/added */
+    color: white;
+}
+.wishlist-btn.added:hover {
+    background-color: #c62828; /* Darker red on hover */
+}
+.rawg-rating {
+    font-size: 18px;
+    color: #FFD700; /* golden star */
+    margin-bottom: 10px;
+}
     </style>
 </head>
 <body>
@@ -153,11 +195,45 @@ if ($conn->connect_error) {
             <div class="game-poster"><img src="<?= htmlspecialchars($posterImage) ?>" alt="<?= htmlspecialchars($gameName) ?>"></div>
             <div class="game-info">
                 <h1><?= htmlspecialchars($gameName) ?></h1>
+                    <?php if (!empty($game['rating'])): ?>
+                        <p style="font-size: 18px; margin: 5px 0;">
+                            <p class="rawg-rating">⭐ <?= htmlspecialchars($game['rating']) ?>/<?= htmlspecialchars($game['rating_top']) ?></p>
+                        </p>
+                    <?php endif; ?>
                 <p class="meta"><?php if (!empty($game['developers'])) echo htmlspecialchars($game['developers'][0]['name']); if (!empty($game['genres'])) echo ' &middot; ' . htmlspecialchars($game['genres'][0]['name']); ?></p>
-                <div class="action-buttons"><button class="buy-btn">BUY</button><button class="edition-btn">CHOOSE EDITION</button></div>
+                <div class="action-buttons">
+                    <button class="buy-btn">BUY</button>
+                    <button class="edition-btn">CHOOSE EDITION</button>
+                    
+                    <?php if (isset($_SESSION['username'])): ?>
+                        <?php if ($isInWishlist): ?>
+                            <form action="remove_from_wishlist.php" method="POST" style="margin:0;">
+                                <input type="hidden" name="game_id" value="<?= htmlspecialchars($gameId) ?>">
+                                
+                                <button type="submit" class="wishlist-btn added" title="Remove from Wishlist" onclick="removeFromWishlist(event, <?= htmlspecialchars($gameId) ?>)">
+                                    <i class="fas fa-heart"></i>
+                                </button>
+                            </form>
+                        <?php else: ?>
+                            <form action="add_to_wishlist.php" method="POST" style="margin:0;">
+                                <input type="hidden" name="game_id" value="<?= htmlspecialchars($gameId) ?>">
+                                <input type="hidden" name="game_name" value="<?= htmlspecialchars($gameName) ?>">
+                                <input type="hidden" name="game_image" value="<?= htmlspecialchars($posterImage) ?>">
+                                
+                                <input type="hidden" name="game_slug" value="<?= htmlspecialchars($game['slug'] ?? '') ?>">
+                                
+                                <input type="hidden" name="redirect" value="details.php?id=<?= htmlspecialchars($gameId) ?>">
+                                
+                                <button type="submit" class="wishlist-btn" title="Add to Wishlist">
+                                    <i class="far fa-heart"></i>
+                                </button>
+                            </form>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </div>
                 <div class="age-rating"><strong>AGE 18+</strong></div>
-            </div>
-    </div>
+                </div>
+         </div>
 
         <div class="game-content">
             <div class="main-column">
@@ -202,6 +278,16 @@ if ($conn->connect_error) {
                         </div>
                     </div>
                 </section>
+                <div class="side-column">
+                <div class="info-block">
+                    <h3>Platforms</h3>
+                    <div class="tags-container"><?php if (!empty($game['platforms'])): foreach ($game['platforms'] as $p): ?><span class="tag"><?= htmlspecialchars($p['platform']['name']) ?></span><?php endforeach; endif; ?></div>
+                </div>
+                <div class="info-block">
+                    <h3>Capabilities</h3>
+                    <div class="tags-container"><span class="tag">Single player</span><?php if (!empty($game['tags'])): foreach (array_slice($game['tags'], 0, 5) as $tag): ?><span class="tag"><?= htmlspecialchars($tag['name']) ?></span><?php endforeach; endif; ?></div>
+                </div>
+            </div>
                 <section id="add-to-library" class="review-section">
                     <h2 class="section-title">Add to Your Library</h2>
                     <?php if (isset($_SESSION['username'])): ?>
@@ -268,16 +354,7 @@ if ($conn->connect_error) {
                 </section>
             </div>
 
-            <div class="side-column">
-                <div class="info-block">
-                    <h3>Platforms</h3>
-                    <div class="tags-container"><?php if (!empty($game['platforms'])): foreach ($game['platforms'] as $p): ?><span class="tag"><?= htmlspecialchars($p['platform']['name']) ?></span><?php endforeach; endif; ?></div>
-                </div>
-                <div class="info-block">
-                    <h3>Capabilities</h3>
-                    <div class="tags-container"><span class="tag">Single player</span><?php if (!empty($game['tags'])): foreach (array_slice($game['tags'], 0, 5) as $tag): ?><span class="tag"><?= htmlspecialchars($tag['name']) ?></span><?php endforeach; endif; ?></div>
-                </div>
-            </div>
+            
         </div>
     </div>
 
@@ -312,6 +389,36 @@ if ($conn->connect_error) {
                 closeTrailer();
             }
         }
+        async function removeFromWishlist(event, gameId) {
+        // 1. Prevent the form from submitting the old-fashioned way
+        event.preventDefault();
+
+        // 2. Prepare the data to send to the server
+        const formData = new FormData();
+        formData.append('game_id', gameId);
+
+        try {
+            // 3. Send the request to the server in the background
+            const response = await fetch('remove_from_wishlist.php', {
+                method: 'POST',
+                body: formData
+            });
+
+            const result = await response.json();
+
+            // 4. If the server confirms success, simply reload the page
+            if (result.success) {
+                // A page reload is the simplest way to see the updated button state
+                location.reload(); 
+            } else {
+                alert('Could not remove from wishlist. Please try again.');
+            }
+        } catch (error) {
+            console.error('Error:', error);
+            alert('An error occurred.');
+        }
+    }
+
     </script>
 </body>
 </html>
